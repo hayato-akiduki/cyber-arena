@@ -135,16 +135,9 @@
 
   // Build 3D Cyber Trooper avatar for a remote player (head & body tagged for PvP raycasting)
   function createRemoteAvatar(playerId, name, colorInfo, isAlly) {
-    const group = new THREE.Group();
+    const group = buildAndroidModel();
     const hitMeshes = [];
 
-    const armorMat = new THREE.MeshStandardMaterial({
-      color: ANDROID_ARMOR_COLOR, roughness: 0.45, metalness: 0.4
-    });
-    const jointMat = new THREE.MeshStandardMaterial({
-      color: ANDROID_JOINT_COLOR, roughness: 0.7, metalness: 0.3
-    });
-    const lightMat = new THREE.MeshBasicMaterial({ color: ANDROID_LIGHT_COLOR });
     const hitBoxMat = new THREE.MeshBasicMaterial({ visible: false });
 
     function addHitPart(geo, x, y, z, isHead) {
@@ -154,35 +147,6 @@
       group.add(m);
       hitMeshes.push(m);
       return m;
-    }
-
-    function addVisual(geometry, material, x, y, z) {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = material === armorMat;
-      mesh.raycast = () => {};
-      group.add(mesh);
-    }
-
-    addVisual(new THREE.BoxGeometry(0.47, 0.54, 0.42), armorMat, 0, 1.29, 0);
-    addVisual(new THREE.BoxGeometry(0.39, 0.26, 0.34), jointMat, 0, 0.91, 0);
-    addVisual(new THREE.BoxGeometry(0.22, 0.15, 0.22), jointMat, 0, 1.59, 0);
-    addVisual(new THREE.BoxGeometry(0.5, 0.5, 0.46), armorMat, 0, 1.95, 0);
-    addVisual(new THREE.BoxGeometry(0.37, 0.19, 0.04), jointMat, 0, 1.96, -0.23);
-    addVisual(new THREE.SphereGeometry(0.067, 12, 8), lightMat, 0, 1.96, -0.25);
-    addVisual(new THREE.BoxGeometry(0.16, 0.035, 0.025), lightMat, 0, 1.38, -0.21);
-
-    for (const side of [-1, 1]) {
-      const armX = side * 0.31;
-      const legX = side * 0.135;
-      addVisual(new THREE.BoxGeometry(0.18, 0.28, 0.29), armorMat, armX, 1.37, 0);
-      addVisual(new THREE.BoxGeometry(0.12, 0.15, 0.18), jointMat, armX, 1.17, 0);
-      addVisual(new THREE.BoxGeometry(0.16, 0.29, 0.23), armorMat, armX, 0.99, 0);
-      addVisual(new THREE.BoxGeometry(0.11, 0.14, 0.15), jointMat, armX, 0.79, 0);
-      addVisual(new THREE.BoxGeometry(0.18, 0.34, 0.25), armorMat, legX, 0.69, 0);
-      addVisual(new THREE.BoxGeometry(0.14, 0.14, 0.2), jointMat, legX, 0.47, 0);
-      addVisual(new THREE.BoxGeometry(0.19, 0.32, 0.27), armorMat, legX, 0.25, 0);
-      addVisual(new THREE.BoxGeometry(0.2, 0.13, 0.37), armorMat, legX, 0.065, -0.055);
     }
 
     // Body: 0 .. 1.62, Head (critical): 1.62 .. 2.25

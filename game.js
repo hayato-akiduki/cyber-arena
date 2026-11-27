@@ -362,7 +362,8 @@ class SoundFX {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(type === 'shotgun' ? 600 : type === 'sniper' ? 1200 : 900, now);
+    filter.frequency.setValueAtTime(isKnife ? 2100 : type === 'shotgun' ? 600 : type === 'sniper' ? 1200 : 900, now);
+    if (isKnife) filter.frequency.exponentialRampToValueAtTime(550, now + noiseDur);
 
     const noiseGain = this.ctx.createGain();
     noiseGain.gain.setValueAtTime(isKnife ? 0.13 : type === 'AR' ? 0.22 : 0.38, now);
@@ -837,6 +838,8 @@ const game = {
   gameOver: false,
   inShootingRange: false,
   cheatMode: false,
+  cheatWallhack: true,
+  cheatAimAssist: true,
   sensitivity: 1.0,
   adsSensitivity: 0.5,
   shakeStrength: 1,
@@ -1174,6 +1177,47 @@ const VM_HAND_MAT = new THREE.MeshStandardMaterial({ color: ANDROID_JOINT_COLOR,
 const VM_ARMOR_MAT = new THREE.MeshStandardMaterial({ color: ANDROID_ARMOR_COLOR, roughness: 0.45, metalness: 0.4 });
 const VM_ANDROID_LIGHT_MAT = new THREE.MeshBasicMaterial({ color: ANDROID_LIGHT_COLOR });
 
+function buildAndroidModel() {
+  const group = new THREE.Group();
+  const armorMat = new THREE.MeshStandardMaterial({
+    color: ANDROID_ARMOR_COLOR, roughness: 0.45, metalness: 0.4
+  });
+  const jointMat = new THREE.MeshStandardMaterial({
+    color: ANDROID_JOINT_COLOR, roughness: 0.7, metalness: 0.3
+  });
+  const lightMat = new THREE.MeshBasicMaterial({ color: ANDROID_LIGHT_COLOR });
+
+  function addVisual(geometry, material, x, y, z) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = material === armorMat;
+    mesh.raycast = () => {};
+    group.add(mesh);
+  }
+
+  addVisual(new THREE.BoxGeometry(0.47, 0.54, 0.42), armorMat, 0, 1.29, 0);
+  addVisual(new THREE.BoxGeometry(0.39, 0.26, 0.34), jointMat, 0, 0.91, 0);
+  addVisual(new THREE.BoxGeometry(0.22, 0.15, 0.22), jointMat, 0, 1.59, 0);
+  addVisual(new THREE.BoxGeometry(0.5, 0.5, 0.46), armorMat, 0, 1.95, 0);
+  addVisual(new THREE.BoxGeometry(0.37, 0.19, 0.04), jointMat, 0, 1.96, -0.23);
+  addVisual(new THREE.SphereGeometry(0.067, 12, 8), lightMat, 0, 1.96, -0.25);
+  addVisual(new THREE.BoxGeometry(0.16, 0.035, 0.025), lightMat, 0, 1.38, -0.21);
+
+  for (const side of [-1, 1]) {
+    const armX = side * 0.31;
+    const legX = side * 0.135;
+    addVisual(new THREE.BoxGeometry(0.18, 0.28, 0.29), armorMat, armX, 1.37, 0);
+    addVisual(new THREE.BoxGeometry(0.12, 0.15, 0.18), jointMat, armX, 1.17, 0);
+    addVisual(new THREE.BoxGeometry(0.16, 0.29, 0.23), armorMat, armX, 0.99, 0);
+    addVisual(new THREE.BoxGeometry(0.11, 0.14, 0.15), jointMat, armX, 0.79, 0);
+    addVisual(new THREE.BoxGeometry(0.18, 0.34, 0.25), armorMat, legX, 0.69, 0);
+    addVisual(new THREE.BoxGeometry(0.14, 0.14, 0.2), jointMat, legX, 0.47, 0);
+    addVisual(new THREE.BoxGeometry(0.19, 0.32, 0.27), armorMat, legX, 0.25, 0);
+    addVisual(new THREE.BoxGeometry(0.2, 0.13, 0.37), armorMat, legX, 0.065, -0.055);
+  }
+  return group;
+}
+
 function addArm(parent, hand, elbowOffset, isLeft) {
   const h = hand;
   const before = parent.children.length;
@@ -1436,18 +1480,20 @@ function buildViewModels() {
   const knife = new THREE.Group();
   const bladeShape = new THREE.Shape();
   bladeShape.moveTo(-0.035, 0);
-  bladeShape.lineTo(-0.043, 0.22);
-  bladeShape.lineTo(0.012, 0.35);
-  bladeShape.lineTo(0.043, 0.25);
-  bladeShape.lineTo(0.038, 0);
+  bladeShape.lineTo(-0.056, 0.25);
+  bladeShape.lineTo(-0.015, 0.42);
+  bladeShape.lineTo(0.049, 0.31);
+  bladeShape.lineTo(0.041, 0);
   bladeShape.closePath();
   const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(bladeShape, {
     depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1
   }), VM_ARMOR_MAT);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.024, 0.04), VM_ANDROID_LIGHT_MAT);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.029, 0.055), darkMetalBase);
+  const bladeAccent = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.25, 0.007), VM_ANDROID_LIGHT_MAT);
+  bladeAccent.position.set(-0.019, 0.16, 0.016);
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.042), gripMat);
   grip.position.y = -0.08;
-  knife.add(blade, guard, grip);
+  knife.add(blade, guard, bladeAccent, grip);
   addArm(knife, [0, -0.08, 0], [0.07, -0.32, 0.55], false);
   knife.visible = false;
   weaponGroup.add(knife);
@@ -1807,15 +1853,11 @@ function spawnEnemy(forceType = null, isElite = false, opts = null) {
   const hitMeshes = [];
 
   const baseGlow = isElite ? 1.6 : 1.1;
-  const isCircuitBlock = !cfg.isBoss && !cfg.isShieldNode;
+  const isBlock = !cfg.isBoss && !cfg.isShieldNode;
   const shellMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(bodyColor).lerp(new THREE.Color(0x05070f), isCircuitBlock ? 0.52 : 0.85),
-    emissive: new THREE.Color(bodyColor).multiplyScalar(isCircuitBlock ? 0.9 : 0.6),
-    emissiveMap: isCircuitBlock ? ENEMY_CIRCUIT_TEX : null,
+    color: new THREE.Color(bodyColor).lerp(new THREE.Color(0x05070f), isBlock ? 0.35 : 0.85),
+    emissive: new THREE.Color(bodyColor).multiplyScalar(isBlock ? 0.19 : 0.6),
     emissiveIntensity: baseGlow * 0.9,
-    transparent: isCircuitBlock,
-    opacity: isCircuitBlock ? 0.8 : 1,
-    depthWrite: !isCircuitBlock,
     roughness: 0.35,
     metalness: 0.65
   });
@@ -1891,23 +1933,15 @@ function spawnEnemy(forceType = null, isElite = false, opts = null) {
     return m;
   }
 
-  function addCircuitBlock(w, h, d, baseY, headFrac) {
-    const shell = addVisual(bodyGroup, new THREE.BoxGeometry(w, h, d), shellMat, 0, baseY + h / 2, 0);
-    shell.castShadow = false;
-
-    const outline = new THREE.LineSegments(
-      new THREE.EdgesGeometry(shell.geometry),
-      new THREE.LineBasicMaterial({ color: bodyColor, transparent: true, opacity: 0.52, depthWrite: false })
-    );
-    outline.position.copy(shell.position);
-    outline.raycast = () => {};
-    bodyGroup.add(outline);
-
+  function addBlockEnemy(w, h, d, baseY, headFrac) {
+    addVisual(bodyGroup, new THREE.BoxGeometry(w, h, d), shellMat, 0, baseY + h / 2, 0);
     const blackEyeMat = new THREE.MeshBasicMaterial({ color: 0x030407 });
     const eyeY = baseY + h * (1 - headFrac * 0.56);
     for (const side of [-1, 1]) {
-      addVisual(bodyGroup, new THREE.BoxGeometry(w * 0.19, h * 0.105, d * 0.035),
-        blackEyeMat, side * w * 0.20, eyeY, d * 0.518);
+      const radius = Math.min(w * 0.14, h * 0.12);
+      const eye = addVisual(bodyGroup, new THREE.SphereGeometry(radius, 12, 8),
+        blackEyeMat, side * w * 0.21, eyeY, d * 0.5);
+      eye.scale.z = 0.52;
     }
     addStandardHitVolumes(w, h, d, baseY, headFrac);
   }
@@ -2005,11 +2039,11 @@ function spawnEnemy(forceType = null, isElite = false, opts = null) {
     enemyHeight = shape.h * s;
   } else if (hovers) {
     const size = 1.0 * s;
-    addCircuitBlock(size, size, size, 0.95 * s, 0.5);
+    addBlockEnemy(size, size, size, 0.95 * s, 0.5);
     enemyHeight = 1.95 * s;
   } else {
     const shape = SHAPES[typeKey] || SHAPES.grunt;
-    addCircuitBlock(shape.w * s, shape.h * s, shape.d * s, 0, 0.4);
+    addBlockEnemy(shape.w * s, shape.h * s, shape.d * s, 0, 0.4);
     enemyHeight = shape.h * s;
   }
 
@@ -2144,6 +2178,22 @@ function spawnEnemy(forceType = null, isElite = false, opts = null) {
     mesh.userData = { enemy: enemyObj, isHead };
   });
 
+  if (game.cheatMode) {
+    const outline = new THREE.Group();
+    for (const { mesh } of hitMeshes) {
+      const material = new THREE.LineBasicMaterial({
+        color: bodyColor, depthTest: false, depthWrite: false, transparent: true, opacity: 0.85
+      });
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), material);
+      lines.position.copy(mesh.position);
+      lines.renderOrder = 20;
+      lines.raycast = () => {};
+      outline.add(lines);
+    }
+    outline.visible = game.cheatWallhack;
+    bodyGroup.add(outline);
+    enemyObj.cheatOutline = outline;
+  }
   enemies.push(enemyObj);
   if (enemyObj.isBoss) {
     updateBossHUD();
@@ -2952,10 +3002,75 @@ function tryStartSlide() {
 }
 
 const raycaster = new THREE.Raycaster();
+const assistRaycaster = new THREE.Raycaster();
+const assistForward = new THREE.Vector3();
+const assistDirection = new THREE.Vector3();
+const assistTarget = new THREE.Vector3();
+
+function updateCheatAim(dt) {
+  const p = game.player;
+  if (!game.cheatMode || !game.cheatAimAssist || !p.isAds || getCurrentWeapon().meleeRange) return;
+
+  const pitch = p.pitch + p.recoilOffset;
+  const cosPitch = Math.cos(pitch);
+  assistForward.set(-Math.sin(p.yaw) * cosPitch, Math.sin(pitch), -Math.cos(p.yaw) * cosPitch);
+  let bestDot = Math.cos(10 * Math.PI / 180);
+  let found = false;
+  for (const enemy of enemies) {
+    if (enemy.hp <= 0 || (enemy.isRaidBoss && enemy.shielded)) continue;
+    assistDirection.copy(enemy.group.position);
+    assistDirection.y += enemy.height * 0.55;
+    assistDirection.sub(p.pos);
+    const distance = assistDirection.length();
+    if (distance <= 0.01 || distance > 85) continue;
+    assistDirection.divideScalar(distance);
+    const dot = assistForward.dot(assistDirection);
+    if (dot <= bestDot) continue;
+
+    assistRaycaster.set(p.pos, assistDirection);
+    assistRaycaster.far = distance;
+    if (assistRaycaster.intersectObjects(shootableMeshes, false).length) continue;
+    bestDot = dot;
+    assistTarget.copy(assistDirection);
+    found = true;
+  }
+  if (!found) return;
+
+  const yawDelta = Math.atan2(-assistTarget.x, -assistTarget.z) - p.yaw;
+  const pitchDelta = Math.asin(assistTarget.y) - pitch;
+  const blend = 1 - Math.exp(-dt * 6);
+  p.yaw += Math.atan2(Math.sin(yawDelta), Math.cos(yawDelta)) * blend;
+  p.pitch = THREE.MathUtils.clamp(p.pitch + pitchDelta * blend, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+}
 let muzzleFlashTimeout = null;
 let hitmarkerTimeout = null;
 let damageOverlayTimeout = null;
 let healOverlayTimeout = null;
+
+const attackRayPoint = new THREE.Vector2();
+
+function raycastAttack(x, y, targets) {
+  raycaster.setFromCamera(attackRayPoint.set(x, y), camera);
+  return raycaster.intersectObjects(targets, false)
+    .find(hit => !(hit.object.userData.enemy && hit.object.userData.enemy.hp <= 0));
+}
+
+function findKnifeHit(targets, range) {
+  const center = raycastAttack(0, 0, targets);
+  if (center?.distance <= range && (center.object.userData.enemy || center.object.userData.remotePlayerId)) return center;
+
+  const sweep = Math.tan(8 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360);
+  let nearestTarget;
+  for (const y of [0, -sweep, sweep]) {
+    for (const x of [0, -sweep / camera.aspect, sweep / camera.aspect]) {
+      if (x === 0 && y === 0) continue;
+      const hit = raycastAttack(x, y, targets);
+      if (!hit || hit.distance > range || hit.distance >= (nearestTarget?.distance ?? Infinity)) continue;
+      if (hit.object.userData.enemy || hit.object.userData.remotePlayerId) nearestTarget = hit;
+    }
+  }
+  return nearestTarget || (center?.distance <= range ? center : undefined);
+}
 
 function tryShoot() {
   const p = game.player;
@@ -3011,12 +3126,7 @@ function tryShoot() {
     const rx = (Math.random() - 0.5) * spread * 2;
     const ry = (Math.random() - 0.5) * spread * 2;
 
-    raycaster.setFromCamera(new THREE.Vector2(rx, ry), camera);
-    const hits = raycaster.intersectObjects(allTargets, false);
-
-    // Ignore enemies already killed by an earlier pellet of this same shot
-    const hit = hits.find(h => !(h.object.userData.enemy && h.object.userData.enemy.hp <= 0));
-    if (w.meleeRange && (!hit || hit.distance > w.meleeRange)) continue;
+    const hit = w.meleeRange ? findKnifeHit(allTargets, w.meleeRange) : raycastAttack(rx, ry, allTargets);
 
     if (w.explosive) {
       // Fire a real flying plasma rocket; detonate immediately only at point-blank range so it never spawns inside a wall/enemy
@@ -3859,6 +3969,8 @@ function updatePlayer(dt) {
     game.shakeIntensity = Math.max(0, game.shakeIntensity - dt * 1.4);
   }
 
+  updateCheatAim(dt);
+
   // Update Camera Transform (clamp pitch + recoil to prevent camera flip)
   const maxCamPitch = Math.PI / 2 - 0.02;
   camera.position.set(p.pos.x + shakeX, p.pos.y + shakeY, p.pos.z);
@@ -3882,13 +3994,17 @@ function updatePlayer(dt) {
   vmState.switchT = Math.max(0, vmState.switchT - dt * 4.5);
   const sw = vmState.switchT * vmState.switchT;
   const sprintPose = p.isSprinting && !p.isAds ? 1 : 0;
+  vmState.kick = Math.max(0, vmState.kick - dt * (w.meleeRange ? 3.6 : 9));
+  const swingProgress = 1 - vmState.kick;
+  const swing = w.meleeRange ? Math.sin(swingProgress * Math.PI) : 0;
+  const slash = swing * Math.cos(swingProgress * Math.PI);
 
-  const targetWx = (p.isAds ? 0 : 0.28) + bobX - sprintPose * 0.04;
+  const targetWx = (p.isAds ? 0 : 0.28) + bobX - sprintPose * 0.04 - swing * 0.31;
   const targetWy = (p.isAds ? -0.155 : -0.24) - reloadCurve * 0.07 - sw * 0.3 - sprintPose * 0.04;
 
   weaponGroup.position.x += (targetWx - weaponGroup.position.x) * Math.min(1, dt * 14);
   weaponGroup.position.y += (targetWy + bob - weaponGroup.position.y) * Math.min(1, dt * 14);
-  weaponGroup.position.z += (-0.45 - weaponGroup.position.z) * Math.min(1, dt * 14);
+  weaponGroup.position.z += (-0.45 - swing * 0.12 - weaponGroup.position.z) * Math.min(1, dt * 14);
 
   // Sway: the gun lags slightly behind mouse movement
   let dYaw = p.yaw - vmState.prevYaw;
@@ -3903,11 +4019,9 @@ function updatePlayer(dt) {
   vmState.swayY += (tSwayY - vmState.swayY) * Math.min(1, dt * 10);
   vmState.swayX += (tSwayX - vmState.swayX) * Math.min(1, dt * 10);
 
-  vmState.kick = Math.max(0, vmState.kick - dt * (w.meleeRange ? 4.5 : 9));
-  const swing = w.meleeRange ? Math.sin(vmState.kick * Math.PI) : 0;
   weaponGroup.rotation.x = vmState.swayX + vmState.kick * 0.06 - reloadCurve * 0.55 - sw * 0.6 - sprintPose * 0.12;
-  weaponGroup.rotation.y = vmState.swayY + sprintPose * 0.5 + swing * 0.6;
-  weaponGroup.rotation.z = reloadCurve * 0.45 + sprintPose * 0.25 + vmState.swayY * 0.6 + swing * 0.9;
+  weaponGroup.rotation.y = vmState.swayY + sprintPose * 0.5 + slash * 1.5;
+  weaponGroup.rotation.z = reloadCurve * 0.45 + sprintPose * 0.25 + vmState.swayY * 0.6 + swing * 0.9 - slash * 0.9;
 
   // Accent glow flash on fire + on-gun ammo readout
   const vmGrp = weaponMeshes[p.currentWeaponIdx];
@@ -5269,6 +5383,8 @@ function resetAndStartGame({ skipWaveStart = false, shootingRange = false, cheat
   document.getElementById('top-bar').classList.toggle('hidden', shootingRange);
   document.getElementById('range-hud').classList.toggle('hidden', !shootingRange);
   document.getElementById('cheat-hud').classList.toggle('hidden', !cheatMode);
+  document.getElementById('cheat-options').classList.toggle('hidden', !cheatMode);
+  updateCheatStatus();
   document.getElementById('menu-overlay').classList.add('hidden');
   document.getElementById('gameover-overlay').classList.add('hidden');
   document.getElementById('shop-overlay').classList.add('hidden');
@@ -5286,6 +5402,24 @@ function resetAndStartGame({ skipWaveStart = false, shootingRange = false, cheat
   }
   requestLock();
 }
+
+function updateCheatStatus() {
+  const wall = game.cheatWallhack ? 'ON' : 'OFF';
+  const aim = game.cheatAimAssist ? 'ON' : 'OFF';
+  document.getElementById('cheat-status').textContent = `壁越し表示 ${wall} / エイム補助 ${aim}`;
+}
+
+document.getElementById('cheat-wallhack').addEventListener('change', e => {
+  game.cheatWallhack = e.target.checked;
+  for (const enemy of enemies) {
+    if (enemy.cheatOutline) enemy.cheatOutline.visible = game.cheatWallhack;
+  }
+  updateCheatStatus();
+});
+document.getElementById('cheat-aim-assist').addEventListener('change', e => {
+  game.cheatAimAssist = e.target.checked;
+  updateCheatStatus();
+});
 
 document.getElementById('start-btn').addEventListener('click', (e) => {
   e.currentTarget.blur();
@@ -5792,8 +5926,42 @@ window.addEventListener('resize', () => {
 let lastTime = performance.now();
 
 let titleOrbitAngle = 0.6;
+const playAvatarCanvas = document.getElementById('play-avatar');
+let playAvatarInitialized = false;
+
+function renderPlayAvatar() {
+  if (playAvatarInitialized || !playAvatarCanvas.parentElement.getClientRects().length) return;
+  playAvatarInitialized = true;
+
+  let previewRenderer;
+  try {
+    previewRenderer = new THREE.WebGLRenderer({
+      canvas: playAvatarCanvas, alpha: true, antialias: true, preserveDrawingBuffer: true
+    });
+  } catch {
+    return;
+  }
+
+  const previewScene = new THREE.Scene();
+  const previewCamera = new THREE.PerspectiveCamera(32, 3 / 4, 0.1, 20);
+  previewCamera.position.set(1.15, 1.42, -4.55);
+  previewCamera.lookAt(0, 1.1, 0);
+  const fill = new THREE.HemisphereLight(0xe2edff, 0x637294, 1.4);
+  const key = new THREE.DirectionalLight(0xf6f2ff, 1.35);
+  key.position.set(-2, 4, -3);
+  previewScene.add(buildAndroidModel(), fill, key);
+
+  previewRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  previewRenderer.setSize(288, 384, false);
+  const draw = () => previewRenderer.render(previewScene, previewCamera);
+  draw();
+  playAvatarCanvas.addEventListener('webglcontextrestored', draw);
+  playAvatarCanvas.classList.remove('hidden');
+  playAvatarCanvas.nextElementSibling.classList.add('hidden');
+}
 
 function animate(now) {
+  renderPlayAvatar();
   updateTouchControls();
   requestAnimationFrame(animate);
 

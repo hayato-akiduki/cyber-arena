@@ -99,6 +99,17 @@ canvas#game-canvas {
   left: 24px;
   color: var(--yellow);
 }
+#cheat-status { font-size: 12px; }
+#cheat-options {
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--cyan-dim);
+  background: var(--bg-dark);
+  color: #e8f8ff;
+}
+#cheat-options label { cursor: pointer; }
+#cheat-options input { accent-color: var(--cyan); }
 
 #touch-controls {
   position: absolute;
@@ -2315,9 +2326,18 @@ canvas#game-canvas {
 
 .play-player {
   --member-color: var(--play-accent);
-  width: min(190px, 100%);
+  width: min(clamp(154px, 24vh, 224px), 100%);
+  text-align: center;
 }
 .play-player .party-member-portrait span { transform: scale(1.45); }
+#play-avatar {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  margin-bottom: 8px;
+  background: radial-gradient(ellipse 45% 7% at 50% 91%, rgba(146, 243, 208, 0.25), transparent);
+  filter: drop-shadow(0 8px 14px rgba(4, 9, 24, 0.5));
+}
 .home-play #play-btn,
 .home-party #mp-start-match-btn {
   min-height: 64px;
