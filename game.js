@@ -804,7 +804,12 @@ function storageGet(key) {
 }
 
 function storageSet(key, value) {
-  try { localStorage.setItem(key, value); } catch (err) { /* scores just won't persist */ }
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function loadRecords() {
@@ -1171,49 +1176,87 @@ function addLimb(parent, from, to, thick, mat) {
   return m;
 }
 
-const ANDROID_ARMOR_COLOR = 0xe4e8f2;
-const ANDROID_JOINT_COLOR = 0x181a24;
-const VM_HAND_MAT = new THREE.MeshStandardMaterial({ color: ANDROID_JOINT_COLOR, roughness: 0.7, metalness: 0.3 });
-const VM_ARMOR_MAT = new THREE.MeshStandardMaterial({ color: ANDROID_ARMOR_COLOR, roughness: 0.45, metalness: 0.4 });
+const ANDROID_ARMOR_COLOR = 0xffe7ec;
+const ANDROID_JOINT_COLOR = 0x41384f;
+const VM_HAND_MAT = new THREE.MeshStandardMaterial({ color: ANDROID_JOINT_COLOR, roughness: 0.82, metalness: 0.12 });
+const VM_ARMOR_MAT = new THREE.MeshStandardMaterial({ color: ANDROID_ARMOR_COLOR, roughness: 0.68, metalness: 0.08 });
 const VM_ANDROID_LIGHT_MAT = new THREE.MeshBasicMaterial({ color: ANDROID_LIGHT_COLOR });
 
 function buildAndroidModel() {
   const group = new THREE.Group();
   const armorMat = new THREE.MeshStandardMaterial({
-    color: ANDROID_ARMOR_COLOR, roughness: 0.45, metalness: 0.4
+    color: ANDROID_ARMOR_COLOR, roughness: 0.68, metalness: 0.08
   });
   const jointMat = new THREE.MeshStandardMaterial({
-    color: ANDROID_JOINT_COLOR, roughness: 0.7, metalness: 0.3
+    color: ANDROID_JOINT_COLOR, roughness: 0.82, metalness: 0.12
   });
-  const lightMat = new THREE.MeshBasicMaterial({ color: ANDROID_LIGHT_COLOR });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: ANDROID_LIGHT_COLOR, emissive: ANDROID_LIGHT_COLOR, emissiveIntensity: 0.22, roughness: 0.55
+  });
+  const displayMat = new THREE.MeshBasicMaterial({ color: 0xa6fff0 });
+  const blushMat = new THREE.MeshBasicMaterial({ color: 0xff96ac });
+  const shellGeometry = new THREE.SphereGeometry(1, 20, 14);
 
-  function addVisual(geometry, material, x, y, z) {
+  function addVisual(geometry, material, x, y, z = 0) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
-    mesh.castShadow = material === armorMat;
+    mesh.castShadow = true;
     mesh.raycast = () => {};
     group.add(mesh);
+    return mesh;
   }
 
-  addVisual(new THREE.BoxGeometry(0.47, 0.54, 0.42), armorMat, 0, 1.29, 0);
-  addVisual(new THREE.BoxGeometry(0.39, 0.26, 0.34), jointMat, 0, 0.91, 0);
-  addVisual(new THREE.BoxGeometry(0.22, 0.15, 0.22), jointMat, 0, 1.59, 0);
-  addVisual(new THREE.BoxGeometry(0.5, 0.5, 0.46), armorMat, 0, 1.95, 0);
-  addVisual(new THREE.BoxGeometry(0.37, 0.19, 0.04), jointMat, 0, 1.96, -0.23);
-  addVisual(new THREE.SphereGeometry(0.067, 12, 8), lightMat, 0, 1.96, -0.25);
-  addVisual(new THREE.BoxGeometry(0.16, 0.035, 0.025), lightMat, 0, 1.38, -0.21);
+  function addOval(material, x, y, z, width, height, depth) {
+    const mesh = addVisual(shellGeometry, material, x, y, z);
+    mesh.scale.set(width, height, depth);
+    return mesh;
+  }
+
+  function addForm(profile, material, x, y, depth) {
+    const points = profile.map(([radius, height]) => new THREE.Vector2(radius, height));
+    const mesh = addVisual(new THREE.LatheGeometry(points, 24), material, x, y);
+    mesh.scale.z = depth;
+    return mesh;
+  }
+
+  // Taper from the shoulders into the waist, then round the collar into the neck.
+  addForm([[0, 0], [0.125, 0], [0.15, 0.07], [0.22, 0.26], [0.25, 0.38],
+    [0.22, 0.47], [0.16, 0.52], [0.085, 0.55], [0, 0.55]], armorMat, 0, 0.99, 0.64);
+  addOval(jointMat, 0, 0.96, 0, 0.14, 0.13, 0.10);
+  addOval(armorMat, 0, 0.82, 0, 0.18, 0.14, 0.12);
+  addVisual(new THREE.CylinderGeometry(0.072, 0.084, 0.18, 20), jointMat, 0, 1.61);
+  addVisual(new THREE.CylinderGeometry(0.078, 0.078, 0.024, 20), accentMat, 0, 1.59);
+
+  // Rounded helmet with a smiling display facing -Z.
+  addOval(armorMat, 0, 1.89, 0, 0.29, 0.268, 0.216);
+  addOval(jointMat, 0, 1.88, -0.147, 0.235, 0.16, 0.083);
+  const smile = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.036, 1.851, -0.229),
+    new THREE.Vector3(0, 1.813, -0.23),
+    new THREE.Vector3(0.036, 1.851, -0.229)
+  );
+  addVisual(new THREE.TubeGeometry(smile, 10, 0.007, 6, false), displayMat, 0, 0);
+  addOval(accentMat, 0, 1.37, -0.157, 0.014, 0.043, 0.012);
 
   for (const side of [-1, 1]) {
-    const armX = side * 0.31;
-    const legX = side * 0.135;
-    addVisual(new THREE.BoxGeometry(0.18, 0.28, 0.29), armorMat, armX, 1.37, 0);
-    addVisual(new THREE.BoxGeometry(0.12, 0.15, 0.18), jointMat, armX, 1.17, 0);
-    addVisual(new THREE.BoxGeometry(0.16, 0.29, 0.23), armorMat, armX, 0.99, 0);
-    addVisual(new THREE.BoxGeometry(0.11, 0.14, 0.15), jointMat, armX, 0.79, 0);
-    addVisual(new THREE.BoxGeometry(0.18, 0.34, 0.25), armorMat, legX, 0.69, 0);
-    addVisual(new THREE.BoxGeometry(0.14, 0.14, 0.2), jointMat, legX, 0.47, 0);
-    addVisual(new THREE.BoxGeometry(0.19, 0.32, 0.27), armorMat, legX, 0.25, 0);
-    addVisual(new THREE.BoxGeometry(0.2, 0.13, 0.37), armorMat, legX, 0.065, -0.055);
+    addOval(armorMat, side * 0.195, 2.099, 0, 0.083, 0.105, 0.073);
+    addOval(accentMat, side * 0.2, 2.111, -0.052, 0.052, 0.068, 0.026);
+    addOval(displayMat, side * 0.085, 1.908, -0.224, 0.027, 0.042, 0.011);
+    addOval(blushMat, side * 0.15, 1.858, -0.212, 0.035, 0.014, 0.011);
+    const armX = side * 0.29;
+    const legX = side * 0.11;
+    addOval(jointMat, side * 0.24, 1.4, 0, 0.072, 0.084, 0.082);
+    addOval(armorMat, armX, 1.32, 0, 0.083, 0.162, 0.092).rotation.z = side * 0.12;
+    addOval(jointMat, side * 0.31, 1.16, 0, 0.058, 0.061, 0.062);
+    addOval(armorMat, side * 0.32, 1.00, -0.015, 0.068, 0.154, 0.065);
+    addOval(jointMat, side * 0.32, 0.87, -0.023, 0.045, 0.06, 0.048);
+    addOval(armorMat, side * 0.32, 0.80, -0.032, 0.052, 0.092, 0.053);
+
+    addOval(armorMat, legX, 0.66, 0, 0.097, 0.204, 0.105);
+    addOval(jointMat, legX, 0.47, -0.016, 0.071, 0.079, 0.075);
+    addOval(armorMat, legX, 0.28, 0.008, 0.083, 0.184, 0.087);
+    addOval(jointMat, legX, 0.115, 0.012, 0.058, 0.071, 0.059);
+    addOval(armorMat, legX, 0.062, -0.065, 0.081, 0.062, 0.155);
   }
   return group;
 }
@@ -1222,7 +1265,8 @@ function addArm(parent, hand, elbowOffset, isLeft) {
   const h = hand;
   const before = parent.children.length;
   // Glove + knuckle plate
-  const glove = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.085, 0.09), VM_HAND_MAT);
+  const glove = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), VM_HAND_MAT);
+  glove.scale.set(0.044, 0.047, 0.052);
   glove.position.set(h[0] + (isLeft ? -0.012 : 0.012), h[1], h[2]);
   parent.add(glove);
   const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.02, 0.05), VM_ANDROID_LIGHT_MAT);
@@ -1478,22 +1522,34 @@ function buildViewModels() {
   });
 
   const knife = new THREE.Group();
-  const bladeShape = new THREE.Shape();
-  bladeShape.moveTo(-0.035, 0);
-  bladeShape.lineTo(-0.056, 0.25);
-  bladeShape.lineTo(-0.015, 0.42);
-  bladeShape.lineTo(0.049, 0.31);
-  bladeShape.lineTo(0.041, 0);
-  bladeShape.closePath();
-  const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(bladeShape, {
-    depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1
-  }), VM_ARMOR_MAT);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.029, 0.055), darkMetalBase);
-  const bladeAccent = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.25, 0.007), VM_ANDROID_LIGHT_MAT);
-  bladeAccent.position.set(-0.019, 0.16, 0.016);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.042), gripMat);
-  grip.position.y = -0.08;
-  knife.add(blade, guard, bladeAccent, grip);
+  const heldKnife = new THREE.Group();
+  heldKnife.position.y = -0.08;
+  heldKnife.rotation.set(-0.68, -0.18, 0.36);
+  knife.add(heldKnife);
+
+  // Two ridged cross-sections taper into a single tip. Flat normals catch
+  // the light on the bevel as the blade turns during the slash.
+  const bladeGeo = new THREE.BufferGeometry();
+  bladeGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+    -0.032, 0.08, 0,  -0.008, 0.08, 0.009,  0.033, 0.08, 0,  -0.008, 0.08, -0.009,
+    -0.033, 0.29, 0,  -0.009, 0.29, 0.007,  0.026, 0.29, 0,  -0.009, 0.29, -0.007,
+    -0.028, 0.421, 0
+  ], 3));
+  bladeGeo.setIndex([
+    0,1,5, 0,5,4, 1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7,
+    4,5,8, 5,6,8, 6,7,8, 7,4,8
+  ]);
+  const steel = new THREE.MeshStandardMaterial({
+    color: 0xcad8e2, metalness: 0.45, roughness: 0.32, flatShading: true
+  });
+  bladeGeo.computeVertexNormals();
+  const blade = new THREE.Mesh(bladeGeo, steel);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.107, 0.024, 0.049), darkMetalBase);
+  guard.position.y = 0.08;
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.16, 10), gripMat);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.009, 10), VM_ANDROID_LIGHT_MAT);
+  collar.position.y = 0.061;
+  heldKnife.add(blade, guard, grip, collar);
   addArm(knife, [0, -0.08, 0], [0.07, -0.32, 0.55], false);
   knife.visible = false;
   weaponGroup.add(knife);
@@ -1935,13 +1991,16 @@ function spawnEnemy(forceType = null, isElite = false, opts = null) {
 
   function addBlockEnemy(w, h, d, baseY, headFrac) {
     addVisual(bodyGroup, new THREE.BoxGeometry(w, h, d), shellMat, 0, baseY + h / 2, 0);
-    const blackEyeMat = new THREE.MeshBasicMaterial({ color: 0x030407 });
+    const blackEyeMat = new THREE.MeshBasicMaterial({
+      color: 0x030407, transparent: true, opacity: 0.88, depthWrite: false
+    });
     const eyeY = baseY + h * (1 - headFrac * 0.56);
     for (const side of [-1, 1]) {
       const radius = Math.min(w * 0.14, h * 0.12);
       const eye = addVisual(bodyGroup, new THREE.SphereGeometry(radius, 12, 8),
         blackEyeMat, side * w * 0.21, eyeY, d * 0.5);
-      eye.scale.z = 0.52;
+      eye.scale.set(0.88, 1.28, 0.52);
+      eye.castShadow = false;
     }
     addStandardHitVolumes(w, h, d, baseY, headFrac);
   }
@@ -3308,7 +3367,7 @@ function killEnemy(enemy, isHeadshot) {
   const gainedCredits = Math.round(enemy.credits * hsBonus * (1 + (comboMult - 1) * 0.5));
 
   game.score += gainedScore;
-  if (!game.cheatMode && game.score > game.bestScore) {
+  if (!game.cheatMode && !game.inShootingRange && !(typeof mp !== 'undefined' && mp.active) && game.score > game.bestScore) {
     game.bestScore = game.score;
     storageSet(STORAGE_KEYS.best, String(game.bestScore));
   }
@@ -3567,12 +3626,17 @@ function healPlayer(amount) {
 }
 
 function triggerGameOver() {
+  showBattleCoinReward('gameover-coins', game.totalKills);
   game.gameOver = true;
+  game.paused = false;
+  game.inShop = false;
   mouseDownLeft = false;
   mouseDownRight = false;
   setAds(false);
   sfx.stopBGM();
   if (document.pointerLockElement) document.exitPointerLock();
+  document.getElementById('menu-overlay').classList.add('hidden');
+  document.getElementById('shop-overlay').classList.add('hidden');
 
   document.getElementById('final-wave').textContent = game.wave;
   document.getElementById('final-score').textContent = game.score.toLocaleString();
@@ -3599,7 +3663,7 @@ function triggerGameOver() {
 
 // Saves the current run to the high-score list; returns its rank index, or -1
 function recordCurrentRun() {
-  if (game.cheatMode || game.inShootingRange || game.score <= 0) return -1;
+  if (game.cheatMode || game.inShootingRange || (typeof mp !== 'undefined' && mp.active) || game.score <= 0) return -1;
   const hsRate = game.totalKills > 0 ? Math.round((game.headshotKills / game.totalKills) * 100) : 0;
   const d = new Date();
   return saveRecord({
@@ -3999,7 +4063,8 @@ function updatePlayer(dt) {
   const swing = w.meleeRange ? Math.sin(swingProgress * Math.PI) : 0;
   const slash = swing * Math.cos(swingProgress * Math.PI);
 
-  const targetWx = (p.isAds ? 0 : 0.28) + bobX - sprintPose * 0.04 - swing * 0.31;
+  const hipX = w.meleeRange ? Math.min(0.24, camera.aspect * 0.18) : 0.28;
+  const targetWx = (p.isAds ? 0 : hipX) + bobX - sprintPose * 0.04 - swing * 0.31;
   const targetWy = (p.isAds ? -0.155 : -0.24) - reloadCurve * 0.07 - sw * 0.3 - sprintPose * 0.04;
 
   weaponGroup.position.x += (targetWx - weaponGroup.position.x) * Math.min(1, dt * 14);
@@ -5259,19 +5324,23 @@ function clearArenaObjects() {
   particles.length = 0;
 }
 
-// Leave the current run from the pause menu; the score still counts for the high-score list
+// Leave the current run and return to the title screen; an unfinished run still counts for high scores
 function quitToTitle() {
   if (typeof mp !== 'undefined' && mp.active) {
     mp.disconnectAndReset();
-  } else {
+  } else if (!game.gameOver) {
     recordCurrentRun();
   }
   sfx.stopBGM();
+  resetTouchInput();
   clearArenaObjects();
   clearTransientUI();
   setAds(false);
+  camera.fov = 75;
+  camera.updateProjectionMatrix();
 
   game.running = false;
+  game.gameOver = false;
   game.inShootingRange = false;
   game.cheatMode = false;
   game.paused = false;
@@ -5288,14 +5357,17 @@ function quitToTitle() {
   document.getElementById('title-boss-btn').classList.remove('hidden');
   document.getElementById('start-btn').textContent = 'ソロで遊ぶ';
   document.getElementById('menu-overlay').classList.remove('is-paused');
+  selectHomeTab('play');
   updateHomeProfile();
   document.getElementById('menu-overlay').classList.remove('hidden');
+  document.getElementById('gameover-overlay').classList.add('hidden');
   document.getElementById('victory-overlay').classList.add('hidden');
   document.getElementById('multi-overlay').classList.add('hidden');
   renderRecords(document.getElementById('menu-records'), -1);
 }
 
 function resetAndStartGame({ skipWaveStart = false, shootingRange = false, cheatMode = false } = {}) {
+  battleCoinReward = null;
   sfx.init();
   sfx.startBGM();
   sfx.setBgmIntensity(true);
@@ -5438,7 +5510,12 @@ document.getElementById('quit-btn').addEventListener('click', (e) => {
 
 document.getElementById('restart-btn').addEventListener('click', (e) => {
   e.currentTarget.blur();
-  resetAndStartGame();
+  resetAndStartGame({ shootingRange: game.inShootingRange, cheatMode: game.cheatMode });
+});
+
+document.getElementById('gameover-title-btn').addEventListener('click', (e) => {
+  e.currentTarget.blur();
+  quitToTitle();
 });
 
 document.getElementById('resume-from-shop-btn').addEventListener('click', (e) => {
@@ -5688,6 +5765,7 @@ function selectHomeTab(name) {
     if (tab.getAttribute('role') === 'tab') tab.setAttribute('aria-selected', String(active));
   });
   document.querySelectorAll('.title-panel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== name));
+  if (name === 'shop') renderCoinShop();
 }
 
 document.querySelectorAll('.title-tab').forEach(tab => {
@@ -5744,14 +5822,185 @@ const WEAPON_SKINS = [
   { id: 'glacier', name: 'GLACIER', desc: '氷の白銀', accent: 0x8fe6ff, metal: 0xb8c7d6, dark: 0x5d6d80 },
   { id: 'sunset', name: 'SUNSET', desc: '夕焼けのオレンジ', accent: 0xff7a1a, metal: 0x3b2a22, dark: 0x1a110c }
 ];
-const SKIN_STORAGE_KEY = 'cyber_arena_skins';
-let equippedSkins = {};
-try {
-  equippedSkins = JSON.parse(storageGet(SKIN_STORAGE_KEY) || '{}') || {};
-} catch (err) {
-  equippedSkins = {};
-}
+const COIN_ACCOUNT_KEY = 'cyber_arena_coin_account';
+const LEGACY_SKIN_KEY = 'cyber_arena_skins';
+const SKIN_DRAW_COST = 150;
+const SKIN_DRAW_POOL = WEAPON_SKINS.filter(skin => skin.id !== 'standard');
+const MISSIONS = [
+  { id: 'rookie', name: '初陣', slot: 'title', stat: 'battles', goal: 1 },
+  { id: 'pulse', name: 'パルス回路', slot: 'card', stat: 'kills', goal: 10 },
+  { id: 'veteran', name: '歴戦のパイロット', slot: 'title', stat: 'battles', goal: 10 },
+  { id: 'aurora', name: '極光', slot: 'card', stat: 'battles', goal: 5 },
+  { id: 'ace', name: 'エース', slot: 'title', stat: 'kills', goal: 50 }
+];
+let coinAccount = readCoinAccount();
+let skinDrawPending = false;
+let latestSkinDraw = null;
+let battleCoinReward = null;
 let skinPreviewIdx = 0;
+
+function readSavedObject(key) {
+  try {
+    return JSON.parse(storageGet(key) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function readCoinAccount() {
+  const saved = readSavedObject(COIN_ACCOUNT_KEY);
+  const equipped = saved?.equipped ?? readSavedObject(LEGACY_SKIN_KEY) ?? {};
+  const unlocked = Array.isArray(saved?.unlocked) ? saved.unlocked : Object.values(equipped);
+  const validIds = WEAPON_SKINS.map(skin => skin.id);
+  const owned = [...new Set(['standard', ...unlocked.filter(id => validIds.includes(id))])];
+  const battles = Number.isSafeInteger(saved?.battles) && saved.battles >= 0 ? saved.battles : 0;
+  const kills = Number.isSafeInteger(saved?.kills) && saved.kills >= 0 ? saved.kills : 0;
+  const stats = { battles, kills };
+  const validSlot = (slot, id) => MISSIONS.some(m => m.slot === slot && m.id === id && stats[m.stat] >= m.goal) ? id : '';
+  return {
+    battles,
+    kills,
+    title: validSlot('title', saved?.title),
+    card: validSlot('card', saved?.card),
+    balance: Number.isSafeInteger(saved?.balance) && saved.balance >= 0 ? saved.balance : 0,
+    unlocked: owned,
+    equipped: Object.fromEntries(BASE_WEAPONS.map(w => [w.id, owned.includes(equipped[w.id]) ? equipped[w.id] : 'standard']))
+  };
+}
+
+function updateCoinAccount(change) {
+  const update = () => {
+    const next = readCoinAccount();
+    const error = change(next);
+    if (error) return error;
+    if (!storageSet(COIN_ACCOUNT_KEY, JSON.stringify(next))) return 'ブラウザに保存できませんでした。';
+    return '';
+  };
+  return navigator.locks
+    ? navigator.locks.request(COIN_ACCOUNT_KEY, update).catch(() => 'ブラウザに保存できませんでした。')
+    : Promise.resolve(update());
+}
+
+function refreshCoinAccount() {
+  const previous = coinAccount;
+  coinAccount = readCoinAccount();
+  BASE_WEAPONS.forEach((w, i) => {
+    if (previous.equipped[w.id] !== coinAccount.equipped[w.id]) applyWeaponSkin(i, coinAccount.equipped[w.id]);
+  });
+  renderSkinsPanel();
+  renderCoinShop();
+  renderMissions();
+  if (typeof mp !== 'undefined' && typeof mp.syncLocalCosmetics === 'function') {
+    mp.syncLocalCosmetics();
+  }
+}
+
+function showBattleCoinReward(elementId, kills, completed = true) {
+  if (battleCoinReward) return;
+  const label = document.getElementById(elementId);
+  label.textContent = '';
+  if (!completed || game.cheatMode || game.inShootingRange) return;
+
+  const battleKills = Number.isFinite(kills) ? Math.max(0, Math.floor(kills)) : 0;
+  const bonus = Math.min(25, battleKills) * 2;
+  const coins = 50 + bonus;
+  const unlocks = [];
+  const reward = updateCoinAccount(account => {
+    const pending = MISSIONS.filter(m => account[m.stat] < m.goal);
+    account.balance += coins;
+    account.battles++;
+    account.kills += battleKills;
+    for (const m of pending) {
+      if (account[m.stat] >= m.goal) unlocks.push(m.name);
+    }
+  });
+  battleCoinReward = reward;
+  reward.then(error => {
+    if (!error) refreshCoinAccount();
+    if (battleCoinReward === reward) label.textContent = error || `獲得コイン +${coins}` + (unlocks.length ? `　解放：${unlocks.join('・')}` : '');
+  });
+}
+
+function renderMissions() {
+  const plate = document.getElementById('play-nameplate');
+  plate.dataset.card = coinAccount.card;
+  const title = MISSIONS.find(m => m.slot === 'title' && m.id === coinAccount.title);
+  document.getElementById('play-title').textContent = title?.name || '称号未装備';
+  const list = document.getElementById('mission-list');
+  list.replaceChildren();
+  for (const m of MISSIONS) {
+    const progress = Math.min(m.goal, coinAccount[m.stat]);
+    const equipped = coinAccount[m.slot] === m.id;
+    const row = document.createElement('div');
+    row.className = 'mission-row';
+    if (m.slot === 'card') row.dataset.card = m.id;
+    const info = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = (m.slot === 'title' ? '称号「' : 'カード「') + m.name + '」';
+    const count = document.createElement('small');
+    count.textContent = (m.stat === 'battles' ? 'バトル完了' : '累計撃破') + `　${progress} / ${m.goal}`;
+    info.append(name, count);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.disabled = progress < m.goal;
+    button.textContent = button.disabled ? '未解放' : equipped ? '装備を外す' : '装備する';
+    button.onclick = async () => {
+      const error = await updateCoinAccount(account => {
+        if (account[m.stat] < m.goal) return 'まだ解放されていません。';
+        account[m.slot] = equipped ? '' : m.id;
+      });
+      refreshCoinAccount();
+      document.getElementById('mission-status').textContent = error || `${m.name}を${equipped ? '外しました' : '装備しました'}。`;
+    };
+    row.append(info, button);
+    list.append(row);
+  }
+}
+
+function skinSwatch(skin, defaultAccent = 0x00f0ff) {
+  const hex = color => '#' + new THREE.Color(color).getHexString();
+  return `<span class="skin-swatch" style="background: linear-gradient(135deg, ${hex(skin.dark)} 0 45%, ${hex(skin.metal)} 45% 75%, ${hex(skin.accent ?? defaultAccent)} 75% 100%)"></span>`;
+}
+
+function renderCoinShop() {
+  document.getElementById('coin-balance').textContent = coinAccount.balance.toLocaleString();
+  const draw = document.getElementById('coin-draw-btn');
+  const remaining = SKIN_DRAW_POOL.filter(skin => !coinAccount.unlocked.includes(skin.id)).length;
+  draw.textContent = skinDrawPending ? '抽選中…' : `スキンガチャを引く（${SKIN_DRAW_COST} コイン）`;
+  draw.disabled = skinDrawPending || remaining === 0 || coinAccount.balance < SKIN_DRAW_COST;
+  document.getElementById('coin-draw-state').textContent = remaining === 0
+    ? 'すべてのスキンを獲得しました。'
+    : `未所持 ${remaining} 種類${coinAccount.balance < SKIN_DRAW_COST ? `・あと ${SKIN_DRAW_COST - coinAccount.balance} コイン` : ''}`;
+  const grid = document.getElementById('coin-skin-grid');
+  grid.replaceChildren();
+  for (const skin of SKIN_DRAW_POOL) {
+    const owned = coinAccount.unlocked.includes(skin.id);
+    const card = document.createElement('div');
+    card.className = 'skin-card';
+    if (skin.id === latestSkinDraw) card.classList.add('equipped');
+    card.innerHTML = `${skinSwatch(skin)}<strong>${skin.name}</strong><span>${skin.desc} · ${owned ? '所持済み' : '未所持'}</span>`;
+    grid.appendChild(card);
+  }
+}
+
+document.getElementById('coin-draw-btn').addEventListener('click', async () => {
+  if (skinDrawPending) return;
+  skinDrawPending = true;
+  renderCoinShop();
+  let prize;
+  const error = await updateCoinAccount(account => {
+    const remaining = SKIN_DRAW_POOL.filter(skin => !account.unlocked.includes(skin.id));
+    if (remaining.length === 0) return 'すべてのスキンを獲得済みです。';
+    if (account.balance < SKIN_DRAW_COST) return 'コインが足りません。';
+    prize = remaining[Math.floor(Math.random() * remaining.length)];
+    account.balance -= SKIN_DRAW_COST;
+    account.unlocked.push(prize.id);
+  });
+  skinDrawPending = false;
+  if (!error) latestSkinDraw = prize.id;
+  refreshCoinAccount();
+  document.getElementById('coin-shop-status').textContent = error || `${prize.name} を獲得しました。SKINで装備できます。`;
+});
 
 function applyWeaponSkin(idx, skinId) {
   const grp = weaponMeshes[idx];
@@ -5769,11 +6018,13 @@ function applyWeaponSkin(idx, skinId) {
   drawGunAmmo(grp, w.magSize, w.magSize);
 }
 
-function equipSkin(idx, skinId) {
-  equippedSkins[BASE_WEAPONS[idx].id] = skinId;
-  storageSet(SKIN_STORAGE_KEY, JSON.stringify(equippedSkins));
-  applyWeaponSkin(idx, skinId);
-  renderSkinsPanel();
+async function equipSkin(idx, skinId) {
+  const error = await updateCoinAccount(account => {
+    if (!account.unlocked.includes(skinId)) return 'このスキンは未所持です。';
+    account.equipped[BASE_WEAPONS[idx].id] = skinId;
+  });
+  if (!error) refreshCoinAccount();
+  document.getElementById('skin-status').textContent = error;
 }
 
 function renderSkinsPanel() {
@@ -5795,32 +6046,37 @@ function renderSkinsPanel() {
   });
 
   const w = BASE_WEAPONS[skinPreviewIdx];
-  const current = equippedSkins[w.id] || 'standard';
+  const current = coinAccount.equipped[w.id];
   document.getElementById('skin-weapon-name').textContent = w.name;
   document.getElementById('skin-equipped-name').textContent = (WEAPON_SKINS.find(sk => sk.id === current) || WEAPON_SKINS[0]).name;
 
   grid.innerHTML = '';
   WEAPON_SKINS.forEach(sk => {
-    const accent = sk.accent === null ? w.color : sk.accent;
-    const toCss = hex => '#' + new THREE.Color(hex).getHexString();
+    const owned = coinAccount.unlocked.includes(sk.id);
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'skin-card' + (sk.id === current ? ' equipped' : '');
     card.innerHTML = `
-      <span class="skin-swatch" style="background: linear-gradient(135deg, ${toCss(sk.dark)} 0 45%, ${toCss(sk.metal)} 45% 75%, ${toCss(accent)} 75% 100%)"></span>
+      ${skinSwatch(sk, w.color)}
       <strong>${sk.name}</strong>
-      <span>${sk.id === current ? '装備中' : sk.desc}</span>
+      <span>${sk.id === current ? '装備中' : owned ? sk.desc : 'SHOPのガチャで入手'}</span>
     `;
     card.addEventListener('click', (e) => {
       e.currentTarget.blur();
-      equipSkin(skinPreviewIdx, sk.id);
+      if (owned) equipSkin(skinPreviewIdx, sk.id);
+      else selectHomeTab('shop');
     });
     grid.appendChild(card);
   });
 }
 
-BASE_WEAPONS.forEach((w, i) => applyWeaponSkin(i, equippedSkins[w.id] || 'standard'));
+BASE_WEAPONS.forEach((w, i) => applyWeaponSkin(i, coinAccount.equipped[w.id]));
 renderSkinsPanel();
+renderCoinShop();
+renderMissions();
+window.addEventListener('storage', event => {
+  if (event.key === COIN_ACCOUNT_KEY || event.key === null) refreshCoinAccount();
+});
 
 // 3D showcase: on the title screen's skin tab the selected gun floats and turns behind the menu
 const showcaseLight = new THREE.PointLight(0xffffff, 0, 6);
@@ -5875,10 +6131,12 @@ document.querySelectorAll('[data-boss-go]').forEach(btn => {
 });
 
 function updateHomeProfile() {
-  const name = storageGet('cyber_arena_player_name') || 'PILOT';
+  const name = (storageGet('cyber_arena_player_name') || '').trim() || 'PILOT';
   document.getElementById('home-player-name').textContent = name;
   document.getElementById('play-player-name').textContent = name;
-  document.getElementById('home-avatar').textContent = name.charAt(0).toUpperCase();
+  const initial = Array.from(name)[0].toUpperCase();
+  document.getElementById('home-avatar').textContent = initial;
+  document.getElementById('play-profile-icon').textContent = initial;
   const records = loadRecords();
   const best = Math.max(game.bestScore || 0, (records[0] || { score: 0 }).score);
   document.getElementById('home-best-score').textContent = best.toLocaleString();
@@ -5926,42 +6184,7 @@ window.addEventListener('resize', () => {
 let lastTime = performance.now();
 
 let titleOrbitAngle = 0.6;
-const playAvatarCanvas = document.getElementById('play-avatar');
-let playAvatarInitialized = false;
-
-function renderPlayAvatar() {
-  if (playAvatarInitialized || !playAvatarCanvas.parentElement.getClientRects().length) return;
-  playAvatarInitialized = true;
-
-  let previewRenderer;
-  try {
-    previewRenderer = new THREE.WebGLRenderer({
-      canvas: playAvatarCanvas, alpha: true, antialias: true, preserveDrawingBuffer: true
-    });
-  } catch {
-    return;
-  }
-
-  const previewScene = new THREE.Scene();
-  const previewCamera = new THREE.PerspectiveCamera(32, 3 / 4, 0.1, 20);
-  previewCamera.position.set(1.15, 1.42, -4.55);
-  previewCamera.lookAt(0, 1.1, 0);
-  const fill = new THREE.HemisphereLight(0xe2edff, 0x637294, 1.4);
-  const key = new THREE.DirectionalLight(0xf6f2ff, 1.35);
-  key.position.set(-2, 4, -3);
-  previewScene.add(buildAndroidModel(), fill, key);
-
-  previewRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  previewRenderer.setSize(288, 384, false);
-  const draw = () => previewRenderer.render(previewScene, previewCamera);
-  draw();
-  playAvatarCanvas.addEventListener('webglcontextrestored', draw);
-  playAvatarCanvas.classList.remove('hidden');
-  playAvatarCanvas.nextElementSibling.classList.add('hidden');
-}
-
 function animate(now) {
-  renderPlayAvatar();
   updateTouchControls();
   requestAnimationFrame(animate);
 

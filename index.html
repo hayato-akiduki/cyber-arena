@@ -257,7 +257,7 @@
         <div class="home-logo">CYBER<span>ARENA</span></div>
         <nav class="home-tabs" role="tablist">
           <button type="button" class="title-tab home-tab active" data-tab="play" role="tab" aria-selected="true">PLAY</button>
-          <button type="button" class="title-tab home-tab" data-tab="pass" role="tab" aria-selected="false">PASS</button>
+          <button type="button" class="title-tab home-tab" data-tab="missions" role="tab" aria-selected="false">MISSIONS</button>
           <button type="button" class="title-tab home-tab" data-tab="skins" role="tab" aria-selected="false">SKIN</button>
           <button type="button" class="title-tab home-tab" data-tab="shop" role="tab" aria-selected="false">SHOP</button>
         </nav>
@@ -279,10 +279,13 @@
         <div class="home-bottom">
           <div class="play-stage">
             <div class="play-player">
-              <canvas id="play-avatar" class="hidden" aria-hidden="true"></canvas>
-              <div class="party-member-portrait" aria-hidden="true"><span></span></div>
-              <div id="play-player-name" class="party-member-name">PILOT</div>
-              <div class="party-member-role">あなた</div>
+              <div id="play-nameplate">
+                <span id="play-profile-icon" aria-hidden="true">P</span>
+                <div class="play-nameplate-text">
+                  <div id="play-player-name" class="party-member-name">PILOT</div>
+                  <div id="play-title" class="party-member-role">称号未装備</div>
+                </div>
+              </div>
             </div>
             <button type="button" class="play-event" data-select-mode="raid" data-open-panel="boss">
               APEX OVERLORD <span>詳細 &rarr;</span>
@@ -422,9 +425,11 @@
         </div>
       </section>
 
-      <section class="title-panel home-panel home-side-panel hidden" data-panel="pass">
-        <h2 class="home-panel-title">PASS</h2>
-        <p>シーズンパスは準備中です。</p>
+      <section class="title-panel home-panel home-side-panel hidden" data-panel="missions">
+        <h2 class="home-panel-title">ミッション</h2>
+        <p>通常バトルを最後までプレイすると進行します。称号とネームカードは1つずつ装備できます。</p>
+        <div id="mission-list"></div>
+        <p id="mission-status" role="status"></p>
       </section>
 
       <!-- WEAPON SKINS -->
@@ -437,13 +442,24 @@
             <strong id="skin-equipped-name">STANDARD</strong>
           </div>
           <div id="skin-grid" class="skin-grid"></div>
-          <p class="skin-note">選んだスキンはすぐに装備され、次の試合から反映されます。</p>
+          <p class="skin-note">所持しているスキンを武器ごとに装備できます。</p>
+          <p id="skin-status" role="status"></p>
         </div>
       </section>
 
-      <section class="title-panel home-panel home-side-panel hidden" data-panel="shop">
-        <h2 class="home-panel-title">SHOP</h2>
-        <p>ゲーム内コインでアイテムを購入できるショップを準備中です。</p>
+      <section class="title-panel home-panel home-side-panel coin-shop hidden" data-panel="shop">
+        <div class="coin-shop-header">
+          <h2 class="home-panel-title">SHOP</h2>
+          <p><strong id="coin-balance">0</strong> コイン</p>
+        </div>
+        <p>バトル終了で50コイン。撃破1回につき2コイン追加（1戦最大100コイン）。射撃場・チートモードは対象外です。</p>
+        <div class="coin-draw">
+          <p>未所持のスキンから均等な確率で1つ獲得できます。</p>
+          <button type="button" id="coin-draw-btn" class="cyber-btn compact-btn"></button>
+          <p id="coin-draw-state"></p>
+          <p id="coin-shop-status" role="status"></p>
+        </div>
+        <div id="coin-skin-grid" class="skin-grid"></div>
       </section>
 
       <!-- CAREER -->
@@ -581,11 +597,15 @@
         <div class="f-stat"><span>ヘッドショット率</span><strong id="final-hs">0%</strong></div>
       </div>
       <div id="gameover-record-badge" class="record-badge"></div>
+      <p id="gameover-coins" class="coin-reward" role="status"></p>
       <div class="records-panel">
         <div class="records-title">HIGH SCORES</div>
         <ol id="gameover-records" class="records-list"></ol>
       </div>
-      <button id="restart-btn" class="cyber-btn">RETRY MISSION</button>
+      <div class="menu-buttons">
+        <button type="button" id="restart-btn" class="cyber-btn">RETRY MISSION</button>
+        <button type="button" id="gameover-title-btn" class="cyber-btn secondary-btn">タイトルに戻る</button>
+      </div>
     </div>
   </div>
 
@@ -641,6 +661,7 @@
       <div id="victory-badge" class="cyber-badge">MATCH COMPLETE</div>
       <h1 id="victory-title" class="game-title">VICTORY</h1>
       <p id="victory-subtitle" class="subtitle"></p>
+      <p id="victory-coins" class="coin-reward" role="status"></p>
       <div id="victory-rank-toggle" class="rank-toggle">
         <span>順位:</span>
         <button type="button" class="mini-toggle-btn" data-rank="kills">キル数</button>

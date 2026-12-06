@@ -396,7 +396,7 @@
 
         conn.on('open', () => {
           if (this.hostConn !== conn) return;
-          conn.send({ type: 'join', name: this.localName });
+          conn.send({ type: 'join', name: this.localName, title: coinAccount.title, card: coinAccount.card });
         });
 
         conn.on('data', (data) => {
@@ -406,11 +406,17 @@
         conn.on('close', () => {
           if (this.hostConn !== conn) return;
           const wasActive = this.active;
-          this.disconnectAndReset();
-          if (wasActive) {
+          const onVictory = !document.getElementById('victory-overlay').classList.contains('hidden');
+          if (onVictory) {
+            this.disconnectAndReset();
+            document.getElementById('victory-lobby-btn').classList.add('hidden');
+          } else if (wasActive) {
+            // Call quitToTitle while mp.active is still true so multiplayer runs aren't saved as solo records
             quitToTitle();
-            showAnnouncement('ホストとの接続が切断されました');
+            this.openLobbyModal();
+            this.setStatus('mp-setup-status', 'ホストとの接続が切れました。', true);
           } else {
+            this.disconnectAndReset();
             this.openLobbyModal();
             this.setStatus('mp-setup-status', 'ホストとの接続が切れました。', true);
           }
@@ -455,6 +461,8 @@
         name,
         colorIdx: colorIdx % PLAYER_COLORS.length,
         isHost: !!isHost,
+        title: isHost ? coinAccount.title : '',
+        card: isHost ? coinAccount.card : '',
         lobbyReady: false,
         kills: 0,
         deaths: 0,
@@ -531,6 +539,8 @@
         name: pl.name,
         colorIdx: pl.colorIdx,
         isHost: pl.isHost,
+        title: pl.title,
+        card: pl.card,
         lobbyReady: pl.lobbyReady === true,
         kills: pl.kills,
         deaths: pl.deaths,
@@ -604,14 +614,19 @@
         const card = document.createElement('div');
         const isLocal = pl.id === this.localId;
         card.className = 'party-member';
+        const title = MISSIONS.find(m => m.slot === 'title' && m.id === pl.title);
         card.classList.toggle('is-local', isLocal);
         card.style.setProperty('--member-color', color.css);
         card.innerHTML = `
           <div class="party-member-portrait" aria-hidden="true"><span></span></div>
-          <div class="party-member-name">${this.escapeHtml(pl.name)}</div>
+          <div class="party-member-label">
+            <div class="party-member-name">${this.escapeHtml(pl.name)}</div>
+            ${title ? `<div class="party-member-role">${title.name}</div>` : ''}
+          </div>
           <div class="party-member-role">${isLocal ? 'あなた / ' : ''}${pl.isHost ? 'ホスト' : 'ゲスト'}</div>
           <div class="party-member-ready ${pl.lobbyReady === true ? 'is-ready' : ''}">${pl.lobbyReady === true ? '準備完了' : '準備中'}</div>
         `;
+        card.querySelector('.party-member-label').dataset.card = pl.card || '';
         return card;
       }));
     },
@@ -942,27 +957,34 @@
       }
     },
 
-    endMatch(victory, title, subtitle) {
+    endMatch(victory, title, subtitle, completed = true) {
       const scores = this.serializeScores();
       if (this.isHost) {
-        this.sendToAll({ type: 'match_over', victory, title, subtitle, scores });
+        this.sendToAll({ type: 'match_over', victory, title, subtitle, scores, completed });
       }
-      this.showVictoryScreen(victory, title, subtitle, scores);
+      this.showVictoryScreen(victory, title, subtitle, scores, completed);
     },
 
-    showVictoryScreen(victory, title, subtitle, scores) {
+    showVictoryScreen(victory, title, subtitle, scores, completed = true) {
+      const localScore = scores?.find(player => player.id === this.localId);
+      showBattleCoinReward('victory-coins', localScore?.kills, completed && !!localScore);
       this.clearReviveObjects();
       game.gameOver = true;
       game.running = false;
+      game.paused = false;
       game.inShop = false;
       game.intermission = false;
       mouseDownLeft = false;
       mouseDownRight = false;
       setAds(false);
+      camera.fov = 75;
+      camera.updateProjectionMatrix();
       sfx.stopBGM();
       if (document.pointerLockElement) document.exitPointerLock();
 
       document.getElementById('shop-overlay').classList.add('hidden');
+      document.getElementById('shop-prompt').classList.add('hidden');
+      document.getElementById('quit-btn').classList.add('hidden');
       document.getElementById('respawn-overlay').classList.add('hidden');
       document.getElementById('scoreboard-overlay').classList.add('hidden');
       document.getElementById('mp-banner').classList.add('hidden');
@@ -981,6 +1003,7 @@
       document.getElementById('menu-overlay').classList.add('hidden');
 
       const lobbyBtn = document.getElementById('victory-lobby-btn');
+      lobbyBtn.classList.remove('hidden');
       lobbyBtn.textContent = this.soloEvent ? 'もう一度挑戦する' : 'ロビーに戻る';
       document.getElementById('victory-overlay').classList.remove('hidden');
     },
@@ -1501,12 +1524,21 @@
         const colorIdx = this.players.size % PLAYER_COLORS.length;
         const name = typeof data.name === 'string' ? data.name.trim().slice(0, 14) : '';
         const rec = this.makePlayerRecord(peerId, name || 'GUEST', colorIdx, false);
+        rec.title = MISSIONS.find(m => m.slot === 'title' && m.id === data.title)?.id || '';
+        rec.card = MISSIONS.find(m => m.slot === 'card' && m.id === data.card)?.id || '';
         this.players.set(peerId, rec);
         this.broadcastLobbyState();
         this.updateLobbyView();
         this.setStatus('mp-lobby-status', `${rec.name} が参加しました！`);
       } else if (data.type === 'lobby_ready') {
         this.setLobbyReady(peerId, data.ready);
+      } else if (data.type === 'profile_cosmetics') {
+        const pl = this.players.get(peerId);
+        if (!pl || !this.inLobby) return;
+        pl.title = MISSIONS.find(m => m.slot === 'title' && m.id === data.title)?.id || '';
+        pl.card = MISSIONS.find(m => m.slot === 'card' && m.id === data.card)?.id || '';
+        this.broadcastLobbyState();
+        this.updateLobbyView();
       } else if (data.type === 'state') {
         const pl = this.players.get(peerId);
         if (!pl) return;
@@ -1625,6 +1657,8 @@
           else {
             const player = this.makePlayerRecord(pl.id, pl.name, pl.colorIdx, pl.isHost);
             player.lobbyReady = pl.lobbyReady === true;
+            player.title = pl.title;
+            player.card = pl.card;
             this.players.set(pl.id, player);
           }
         });
@@ -1790,7 +1824,7 @@
         spawnMeteorStrike(data.x, data.z, data.radius, data.damage, true);
       } else if (data.type === 'match_over') {
         this.applyScores(data.scores);
-        this.showVictoryScreen(data.victory, data.title, data.subtitle, data.scores);
+        this.showVictoryScreen(data.victory, data.title, data.subtitle, data.scores, data.completed);
       }
     },
 
@@ -2451,17 +2485,40 @@
       const sub = this.isCoop()
         ? (this.mode === 'event_boss' ? 'ホストがボス戦を途中で終了しました' : `ホストが WAVE ${game.wave} でマッチを終了しました`)
         : 'ホストがマッチを途中で終了しました';
-      this.endMatch(false, 'MATCH ENDED', sub);
+      this.endMatch(false, 'MATCH ENDED', sub, false);
+    },
+
+    syncLocalCosmetics() {
+      if (!this.inLobby) return;
+      const me = this.players.get(this.localId);
+      if (me) {
+        me.title = coinAccount.title;
+        me.card = coinAccount.card;
+      }
+      if (this.isHost) {
+        this.broadcastLobbyState();
+        this.updateLobbyView();
+      } else {
+        this.sendToHost({ type: 'profile_cosmetics', title: coinAccount.title, card: coinAccount.card });
+      }
     },
 
     returnToLobbyAfterMatch() {
       document.getElementById('victory-overlay').classList.add('hidden');
       document.getElementById('hud').classList.add('hidden');
+      document.getElementById('shop-prompt').classList.add('hidden');
+      document.getElementById('quit-btn').classList.add('hidden');
+      document.getElementById('end-match-btn').classList.add('hidden');
       clearArenaObjects();
       clearTransientUI();
+      setAds(false);
+      camera.fov = 75;
+      camera.updateProjectionMatrix();
       this.clearAllRemoteAvatars();
       this.active = false;
       this.localDead = false;
+      game.gameOver = false;
+      game.paused = false;
       if (this.soloEvent) {
         this.startSoloEventBoss();
         return;
