@@ -2642,6 +2642,7 @@ let rangeGuideStep = -1;
 
 function actionHeld(action) {
   const code = keyBindings[action];
+  if (action === 'sprint' && (touchStickSprint || touchSprintToggle)) return true;
   return touchHeld.has(action) || keys[code] || (code === 'ShiftLeft' && keys.ShiftRight);
 }
 
@@ -2807,16 +2808,89 @@ function moveView(dx, dy, scale = 1) {
 const touchDevice = matchMedia('(pointer: coarse), (hover: none)');
 const touchControls = document.getElementById('touch-controls');
 const touchStick = document.getElementById('touch-stick');
+const touchStickKnob = touchStick.querySelector('span');
 const touchHeld = new Set();
 const touchMove = { x: 0, y: 0 };
 const touchPointerReleases = [];
 let touchScore = false;
+let touchStickSprint = false;
+let touchSprintToggle = false;
+let touchFireCount = 0;
+
+function isFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function isFullscreenSupported() {
+  const root = document.documentElement;
+  return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled || root.requestFullscreen || root.webkitRequestFullscreen);
+}
+
+function syncFullscreenButtons() {
+  const active = isFullscreen();
+  const supported = isFullscreenSupported();
+  document.querySelectorAll('[data-fullscreen-toggle]').forEach(btn => {
+    const isHome = btn.id === 'home-fullscreen-btn';
+    btn.textContent = active ? (isHome ? '全画面終了' : '全画面を終了') : (isHome ? '全画面' : '全画面表示');
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    if (!supported) btn.title = 'このブラウザでは「ホーム画面に追加」で全画面表示できます';
+  });
+  if (touchButtons?.fullscreen) {
+    touchButtons.fullscreen.textContent = active ? '通常' : '全画面';
+    touchButtons.fullscreen.classList.toggle('active', active);
+    touchButtons.fullscreen.setAttribute('aria-pressed', String(active));
+  }
+}
+
+async function toggleFullscreen() {
+  const root = document.documentElement;
+  try {
+    if (isFullscreen()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) await exit.call(document);
+    } else {
+      const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (!enter) {
+        showAnnouncement('このブラウザは全画面未対応です（ホーム画面に追加で全画面化できます）');
+        return;
+      }
+      await enter.call(root, { navigationUI: 'hide' });
+    }
+  } catch {
+    if (game.running) showAnnouncement('全画面表示を切り替えられませんでした');
+  } finally {
+    syncFullscreenButtons();
+    syncViewportSize();
+  }
+}
+
+document.querySelectorAll('[data-fullscreen-toggle]').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    toggleFullscreen();
+  });
+});
+
+document.addEventListener('fullscreenchange', () => {
+  syncFullscreenButtons();
+  syncViewportSize();
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  syncFullscreenButtons();
+  syncViewportSize();
+});
 
 function resetTouchInput() {
   touchPointerReleases.forEach(release => release());
   touchMove.x = touchMove.y = 0;
-  touchStick.firstElementChild.style.transform = '';
+  touchStickSprint = false;
+  touchStick.classList.remove('is-sprinting');
+  if (touchStickKnob) touchStickKnob.style.transform = '';
   touchHeld.clear();
+  touchFireCount = 0;
+  mouseDownLeft = false;
+  touchControls.querySelectorAll('button.pressed').forEach(btn => btn.classList.remove('pressed'));
   if (touchScore && typeof mp !== 'undefined') mp.setScoreboardVisible(false);
   touchScore = false;
 }
@@ -2855,14 +2929,18 @@ function setTouchStick(e) {
   const x = (e.clientX - rect.left - radius) / radius;
   const y = (e.clientY - rect.top - rect.height * 0.5) / radius;
   const magnitude = Math.hypot(x, y);
-  const scale = magnitude > 0.12 ? Math.min(1, magnitude) / magnitude : 0;
+  const scale = magnitude > 0.1 ? Math.min(1, magnitude) / magnitude : 0;
   touchMove.x = x * scale;
   touchMove.y = y * scale;
-  touchStick.firstElementChild.style.transform = `translate(${touchMove.x * 32}px, ${touchMove.y * 32}px)`;
+  touchStickSprint = touchMove.y < -0.82 && Math.abs(touchMove.x) < 0.58;
+  touchStick.classList.toggle('is-sprinting', touchStickSprint);
+  if (touchStickKnob) touchStickKnob.style.transform = `translate(${touchMove.x * 36}px, ${touchMove.y * 36}px)`;
 }
 bindTouchPointer(touchStick, setTouchStick, setTouchStick, () => {
   touchMove.x = touchMove.y = 0;
-  touchStick.firstElementChild.style.transform = '';
+  touchStickSprint = false;
+  touchStick.classList.remove('is-sprinting');
+  if (touchStickKnob) touchStickKnob.style.transform = '';
 });
 
 let touchLookX = 0;
@@ -2880,6 +2958,18 @@ function canTouchPlay() {
   return touchDevice.matches && game.running && !game.paused && !game.inShop && !game.gameOver;
 }
 
+let fireLookX = 0;
+let fireLookY = 0;
+function startTouchFire() {
+  touchFireCount++;
+  mouseDownLeft = true;
+  tryShoot();
+}
+function endTouchFire() {
+  touchFireCount = Math.max(0, touchFireCount - 1);
+  if (touchFireCount === 0) mouseDownLeft = false;
+}
+
 const touchActions = {
   pause: [showPauseMenu],
   score: [() => { touchScore = true; mp.setScoreboardVisible(true); }, () => {
@@ -2893,7 +2983,20 @@ const touchActions = {
     else startWave(game.wave + 1);
   }],
   aim: [() => setAds(!game.player.isAds)],
-  fire: [() => { mouseDownLeft = true; tryShoot(); }, () => { mouseDownLeft = false; }],
+  fire: [
+    e => {
+      fireLookX = e.clientX;
+      fireLookY = e.clientY;
+      startTouchFire();
+    },
+    endTouchFire,
+    e => {
+      moveView(e.clientX - fireLookX, e.clientY - fireLookY, 3);
+      fireLookX = e.clientX;
+      fireLookY = e.clientY;
+    }
+  ],
+  fireLeft: [startTouchFire, endTouchFire],
   reload: [startReload],
   weapon: [() => {
     const p = game.player;
@@ -2904,19 +3007,34 @@ const touchActions = {
     switchWeapon(p.currentWeaponIdx === KNIFE_INDEX ? p.lastGunIdx : KNIFE_INDEX);
   }],
   grenade: [() => throwGrenade()],
-  sprint: [() => touchHeld.add('sprint'), () => touchHeld.delete('sprint')],
+  sprint: [() => { touchSprintToggle = !touchSprintToggle; }],
   jump: [() => touchHeld.add('jump'), () => touchHeld.delete('jump')],
   slide: [() => { if (game.player.onGround && !game.player.isSliding) tryStartSlide(); }]
 };
 const touchButtons = Object.fromEntries([...touchControls.querySelectorAll('button')].map(btn => [btn.dataset.touch, btn]));
+if (touchButtons.fullscreen) {
+  touchButtons.fullscreen.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    toggleFullscreen();
+  });
+}
 for (const [action, button] of Object.entries(touchButtons)) {
-  const [start, end] = touchActions[action];
-  bindTouchPointer(button, () => {
+  if (action === 'fullscreen') continue;
+  const [start, end, move] = touchActions[action];
+  bindTouchPointer(button, e => {
     if (!canTouchPlay()) return;
     if (typeof mp !== 'undefined' && mp.active && mp.localDead && !['pause', 'score'].includes(action)) return;
-    start();
-  }, null, end);
+    button.classList.add('pressed');
+    start(e);
+  }, move ? e => {
+    if (!canTouchPlay()) return;
+    move(e);
+  } : null, () => {
+    button.classList.remove('pressed');
+    if (end) end();
+  });
 }
+syncFullscreenButtons();
 
 function updateTouchControls() {
   const visible = canTouchPlay();
@@ -2928,6 +3046,9 @@ function updateTouchControls() {
   if (dead && !touchControls.classList.contains('spectating')) resetTouchInput();
   touchControls.classList.toggle('spectating', dead);
   touchButtons.aim.classList.toggle('active', game.player.isAds);
+  touchButtons.sprint.classList.toggle('active', touchSprintToggle || touchStickSprint);
+  touchButtons.reload.classList.toggle('active', game.player.isReloading);
+  touchButtons.grenade.classList.toggle('cooldown', game.player.grenadeCooldown > 0);
   touchButtons.score.hidden = !inMp;
   touchButtons.shop.hidden = touchButtons.next.hidden = dead || !game.intermission;
 }
@@ -6203,11 +6324,19 @@ document.getElementById('title-boss-btn').addEventListener('click', (e) => {
 
 renderRecords(document.getElementById('menu-records'), -1);
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function syncViewportSize() {
+  const width = Math.max(1, Math.round(window.visualViewport?.width || window.innerWidth));
+  const height = Math.max(1, Math.round(window.visualViewport?.height || window.innerHeight));
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  renderer.setSize(width, height);
+}
+
+window.addEventListener('resize', syncViewportSize);
+window.addEventListener('orientationchange', () => setTimeout(syncViewportSize, 120));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncViewportSize);
+}
 
 // Pre-compile shaders for rockets / explosions / particles so the first launcher shot doesn't hitch
 (function warmUpEffectShaders() {

@@ -2,7 +2,11 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#05070e">
   <title>CYBER ARENA // 3D FPS Survival</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -61,23 +65,34 @@
     </div>
     <div id="touch-controls" class="hidden" aria-label="タッチ操作">
       <div id="touch-look" aria-hidden="true"></div>
-      <div id="touch-stick" aria-label="移動"><span></span></div>
+      <div class="touch-left">
+        <button type="button" class="touch-fire-left" data-touch="fireLeft" aria-label="左射撃">射撃</button>
+        <div id="touch-stick" aria-label="移動">
+          <em class="stick-sprint-hint" aria-hidden="true">DASH</em>
+          <span></span>
+        </div>
+      </div>
       <div class="touch-utility">
-        <button type="button" data-touch="pause">一時停止</button>
+        <button type="button" data-touch="fullscreen">全画面</button>
         <button type="button" data-touch="score">戦績表</button>
         <button type="button" data-touch="shop">強化</button>
         <button type="button" data-touch="next">次へ</button>
+        <button type="button" data-touch="pause">一時停止</button>
       </div>
       <div class="touch-combat">
-        <button type="button" data-touch="aim">照準</button>
-        <button type="button" data-touch="fire">射撃</button>
-        <button type="button" data-touch="reload">装填</button>
-        <button type="button" data-touch="weapon">持替</button>
-        <button type="button" data-touch="knife">ナイフ</button>
-        <button type="button" data-touch="grenade">手榴弾</button>
-        <button type="button" data-touch="sprint">ダッシュ</button>
-        <button type="button" data-touch="jump">ジャンプ</button>
-        <button type="button" data-touch="slide">スライド</button>
+        <div class="touch-sub-row">
+          <button type="button" data-touch="weapon">持替</button>
+          <button type="button" data-touch="knife">ナイフ</button>
+          <button type="button" data-touch="grenade">手榴弾</button>
+          <button type="button" data-touch="reload">装填</button>
+        </div>
+        <div class="touch-main-cluster">
+          <button type="button" class="touch-round touch-aim" data-touch="aim">照準</button>
+          <button type="button" class="touch-round touch-jump" data-touch="jump">ジャンプ</button>
+          <button type="button" class="touch-round touch-fire" data-touch="fire">射撃</button>
+          <button type="button" class="touch-round touch-slide" data-touch="slide">スライド</button>
+          <button type="button" class="touch-round touch-sprint" data-touch="sprint">ダッシュ</button>
+        </div>
       </div>
     </div>
 
@@ -262,6 +277,7 @@
           <button type="button" class="title-tab home-tab" data-tab="shop" role="tab" aria-selected="false">SHOP</button>
         </nav>
         <div class="home-nav-right">
+          <button type="button" id="home-fullscreen-btn" class="home-icon-btn" data-fullscreen-toggle title="全画面表示を切り替え">全画面</button>
           <button type="button" class="title-tab home-icon-btn" data-tab="settings">設定</button>
           <button type="button" class="title-tab home-icon-btn" data-tab="controls">操作方法</button>
           <button type="button" class="title-tab home-profile" data-tab="records" title="キャリアを見る">
@@ -372,6 +388,7 @@
             <label><input type="checkbox" id="cheat-wallhack" checked> 敵を壁越しに表示</label>
             <label><input type="checkbox" id="cheat-aim-assist" checked> 照準中のエイムアシスト</label>
           </fieldset>
+          <button type="button" id="pause-fullscreen-btn" class="cyber-btn secondary-btn" data-fullscreen-toggle>全画面表示</button>
           <button type="button" id="range-guide-skip" class="cyber-btn secondary-btn hidden">操作ガイドをスキップ</button>
           <button id="end-match-btn" class="cyber-btn secondary-btn hidden">マッチを終了して結果を見る</button>
           <button id="quit-btn" class="cyber-btn secondary-btn hidden">タイトルに戻る</button>
