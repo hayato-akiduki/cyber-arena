@@ -1311,6 +1311,25 @@ function buildViewModels() {
   const gunMetalBase = new THREE.MeshStandardMaterial({ color: 0x2c374b, roughness: 0.25, metalness: 0.88 });
   const gripMat = new THREE.MeshStandardMaterial({ color: 0x0e1218, roughness: 0.75, metalness: 0.2 });
 
+  // Chamfered shoulders catch the arena lights even with darker skins.
+  function housing(width, height, length, material) {
+    const x = width / 2, y = height / 2;
+    const bevel = Math.min(x, y) * 0.45;
+    const profile = new THREE.Shape();
+    profile.moveTo(-x + bevel, -y);
+    profile.lineTo(x - bevel, -y);
+    profile.lineTo(x, -y + bevel);
+    profile.lineTo(x, y - bevel);
+    profile.lineTo(x - bevel, y);
+    profile.lineTo(-x + bevel, y);
+    profile.lineTo(-x, y - bevel);
+    profile.lineTo(-x, -y + bevel);
+    profile.closePath();
+    const geometry = new THREE.ExtrudeGeometry(profile, { depth: length, bevelEnabled: false });
+    geometry.translate(0, 0, -length / 2);
+    return new THREE.Mesh(geometry, material);
+  }
+
   BASE_WEAPONS.forEach((w, idx) => {
     const grp = new THREE.Group();
     const darkMetal = darkMetalBase.clone();
@@ -1323,13 +1342,13 @@ function buildViewModels() {
 
     if (w.id === 'AR') {
       // Upper & Lower Receiver
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.085, 0.46), gunMetal);
+      const upper = housing(0.095, 0.085, 0.46, gunMetal);
       upper.position.set(0, 0.03, -0.08);
       const lower = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.065, 0.34), darkMetal);
       lower.position.set(0, -0.03, -0.04);
 
       // Handguard & Barrel Shroud
-      const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.082, 0.34), darkMetal);
+      const shroud = housing(0.082, 0.082, 0.34, darkMetal);
       shroud.position.set(0, 0.025, -0.42);
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 14), gunMetal);
       barrel.rotation.x = Math.PI / 2;
@@ -1356,19 +1375,21 @@ function buildViewModels() {
       // Top Rail & Holographic Sight
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.52), darkMetal);
       rail.position.set(0, 0.078, -0.16);
-      const holoFrame = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.065, 0.09), gunMetal);
-      holoFrame.position.set(0, 0.115, -0.05);
-      const holoLens = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.045), glassMat);
+      const holoFrame = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0055, 6, 8), gunMetal);
+      holoFrame.position.set(0, 0.118, -0.05);
+      holoFrame.scale.x = 1.18;
+      const holoLens = new THREE.Mesh(new THREE.CircleGeometry(0.034, 8), glassMat);
+      holoLens.scale.x = holoFrame.scale.x;
       holoLens.position.set(0, 0.118, -0.05);
 
       // Neon Energy Strips & Side Vents
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.018, 0.54), accentMat);
-      strip.position.set(0, 0.032, -0.22);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.009, 0.25), accentMat);
+      strip.position.set(0, 0.032, -0.435);
 
       grp.add(upper, lower, shroud, barrel, muzzleBrake, grip, mag, magGlow, stock, rail, holoFrame, holoLens, strip);
     } else if (w.id === 'shotgun') {
       // Heavy Receiver & Stock
-      const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.13, 0.44), gunMetal);
+      const receiver = housing(0.125, 0.13, 0.44, gunMetal);
       receiver.position.set(0, 0.02, -0.04);
       const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.08), gripMat);
       grip.rotation.x = 0.32;
@@ -1390,6 +1411,13 @@ function buildViewModels() {
       pump.position.set(0, -0.01, -0.42);
       const pumpGlow = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.24), accentMat);
       pumpGlow.position.set(0, -0.01, -0.42);
+      const ribGeometry = new THREE.CylinderGeometry(0.055, 0.055, 0.023, 12);
+      for (let i = 0; i < 4; i++) {
+        const rib = new THREE.Mesh(ribGeometry, darkMetal);
+        rib.rotation.x = Math.PI / 2;
+        rib.position.set(0, -0.01, -0.525 + i * 0.07);
+        grp.add(rib);
+      }
 
       // Side Shell Holders (Glowing Orange Slug Shells)
       for (let s = 0; s < 4; s++) {
@@ -1405,7 +1433,7 @@ function buildViewModels() {
       grp.add(receiver, grip, stock, topBarrel, underTube, pump, pumpGlow, frontSight);
     } else if (w.id === 'sniper') {
       // Precision Chassis & Cheek-rest Stock
-      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.56), gunMetal);
+      const chassis = housing(0.09, 0.11, 0.56, gunMetal);
       chassis.position.set(0, 0.015, -0.08);
       const stock = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.12, 0.28), darkMetal);
       stock.position.set(0, 0.01, 0.28);
@@ -1434,14 +1462,17 @@ function buildViewModels() {
       const scopeBellFront = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.032, 0.09, 16), darkMetal);
       scopeBellFront.rotation.x = Math.PI / 2;
       scopeBellFront.position.set(0, 0.125, -0.33);
-      const scopeLens = new THREE.Mesh(new THREE.CircleGeometry(0.038, 16), glassMat);
-      scopeLens.position.set(0, 0.125, 0.071);
+      const eyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.033, 0.065, 24), darkMetal);
+      eyepiece.rotation.x = Math.PI / 2;
+      eyepiece.position.set(0, 0.125, 0.079);
+      const scopeLens = new THREE.Mesh(new THREE.CircleGeometry(0.038, 24), glassMat);
+      scopeLens.position.set(0, 0.125, 0.112);
 
       // Railgun Energy Capacitors along Barrel
-      const coreStrip = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.024, 0.68), accentMat);
-      coreStrip.position.set(0, 0.03, -0.24);
+      const coreStrip = housing(0.060, 0.037, 0.24, accentMat);
+      coreStrip.position.set(0, 0.03, -0.47);
 
-      grp.add(chassis, stock, grip, mag, barrel, brake, mount1, mount2, scopeTube, scopeBellFront, scopeLens, coreStrip);
+      grp.add(chassis, stock, grip, mag, barrel, brake, mount1, mount2, scopeTube, scopeBellFront, eyepiece, scopeLens, coreStrip);
     } else if (w.id === 'launcher') {
       // Heavy Cylindrical Launch Tube & Flared Vent
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.82, 20), gunMetal);
@@ -1466,10 +1497,14 @@ function buildViewModels() {
 
       // Glowing Cooling Rings & Side Targeting Module
       for (let r = 0; r < 3; r++) {
-        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.035, 20), accentMat);
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.052, 12), darkMetal);
         ring.rotation.x = Math.PI / 2;
         ring.position.set(0, 0.035, -0.50 + r * 0.16);
         grp.add(ring);
+        const seam = new THREE.Mesh(new THREE.CylinderGeometry(0.089, 0.089, 0.011, 12), accentMat);
+        seam.rotation.copy(ring.rotation);
+        seam.position.copy(ring.position);
+        grp.add(seam);
       }
 
       const sideSight = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 0.14), darkMetal);
@@ -1549,7 +1584,9 @@ function buildViewModels() {
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.16, 10), gripMat);
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.009, 10), VM_ANDROID_LIGHT_MAT);
   collar.position.y = 0.061;
-  heldKnife.add(blade, guard, grip, collar);
+  const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.024, 0.025, 10), darkMetalBase);
+  pommel.position.y = -0.088;
+  heldKnife.add(blade, guard, grip, collar, pommel);
   addArm(knife, [0, -0.08, 0], [0.07, -0.32, 0.55], false);
   knife.visible = false;
   weaponGroup.add(knife);
@@ -4058,18 +4095,28 @@ function updatePlayer(dt) {
   vmState.switchT = Math.max(0, vmState.switchT - dt * 4.5);
   const sw = vmState.switchT * vmState.switchT;
   const sprintPose = p.isSprinting && !p.isAds ? 1 : 0;
-  vmState.kick = Math.max(0, vmState.kick - dt * (w.meleeRange ? 3.6 : 9));
-  const swingProgress = 1 - vmState.kick;
-  const swing = w.meleeRange ? Math.sin(swingProgress * Math.PI) : 0;
-  const slash = swing * Math.cos(swingProgress * Math.PI);
+  vmState.kick = Math.max(0, vmState.kick - dt * (w.meleeRange ? p.fireRateMult / w.fireRate : 9));
+  if (w.meleeRange) {
+    const t = 1 - vmState.kick;
+    // Cut across and forward, drop below the cut, then lift back into guard.
+    const cut = THREE.MathUtils.smoothstep(t, 0, 0.32);
+    const drop = THREE.MathUtils.smoothstep(t, 0.32, 0.56);
+    const recover = THREE.MathUtils.smoothstep(t, 0.56, 1);
+    const reach = cut - drop;
+    const across = cut - recover;
+    const low = drop - recover;
+    const knife = weaponMeshes[KNIFE_INDEX];
+    knife.position.set(-0.26 * across, -0.07 * reach - 0.15 * low, -0.19 * reach - 0.035 * low);
+    knife.rotation.set(-0.24 * reach, 0.08 * across, 0.36 * reach + 0.12 * low);
+  }
 
   const hipX = w.meleeRange ? Math.min(0.24, camera.aspect * 0.18) : 0.28;
-  const targetWx = (p.isAds ? 0 : hipX) + bobX - sprintPose * 0.04 - swing * 0.31;
+  const targetWx = (p.isAds ? 0 : hipX) + bobX - sprintPose * 0.04;
   const targetWy = (p.isAds ? -0.155 : -0.24) - reloadCurve * 0.07 - sw * 0.3 - sprintPose * 0.04;
 
   weaponGroup.position.x += (targetWx - weaponGroup.position.x) * Math.min(1, dt * 14);
   weaponGroup.position.y += (targetWy + bob - weaponGroup.position.y) * Math.min(1, dt * 14);
-  weaponGroup.position.z += (-0.45 - swing * 0.12 - weaponGroup.position.z) * Math.min(1, dt * 14);
+  weaponGroup.position.z += (-0.45 - weaponGroup.position.z) * Math.min(1, dt * 14);
 
   // Sway: the gun lags slightly behind mouse movement
   let dYaw = p.yaw - vmState.prevYaw;
@@ -4084,9 +4131,9 @@ function updatePlayer(dt) {
   vmState.swayY += (tSwayY - vmState.swayY) * Math.min(1, dt * 10);
   vmState.swayX += (tSwayX - vmState.swayX) * Math.min(1, dt * 10);
 
-  weaponGroup.rotation.x = vmState.swayX + vmState.kick * 0.06 - reloadCurve * 0.55 - sw * 0.6 - sprintPose * 0.12;
-  weaponGroup.rotation.y = vmState.swayY + sprintPose * 0.5 + slash * 1.5;
-  weaponGroup.rotation.z = reloadCurve * 0.45 + sprintPose * 0.25 + vmState.swayY * 0.6 + swing * 0.9 - slash * 0.9;
+  weaponGroup.rotation.x = vmState.swayX + (w.meleeRange ? 0 : vmState.kick * 0.06) - reloadCurve * 0.55 - sw * 0.6 - sprintPose * 0.12;
+  weaponGroup.rotation.y = vmState.swayY + sprintPose * 0.5;
+  weaponGroup.rotation.z = reloadCurve * 0.45 + sprintPose * 0.25 + vmState.swayY * 0.6;
 
   // Accent glow flash on fire + on-gun ammo readout
   const vmGrp = weaponMeshes[p.currentWeaponIdx];
